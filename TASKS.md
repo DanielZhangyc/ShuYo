@@ -11,7 +11,7 @@
 
 ## 任务
 
-- [>] 1 [BE] 让相同的验证命令在主仓及独立工作区各自运行，明确排除 .cindy-worktrees/。无依赖。范围 analysis_options.yaml、必要的 tool/verify.dart、AGENTS.md 的 Gate 行及本机未跟踪的验证环境。以两个工作区均跑通 analyze、贡献者核验、全量测试为准，记录选用的 SDK 和命令。已有门禁能通过的部分不重写。
+- [x] 1 [BE] 已评审 4c9b475，合入 e2e0be6。仅 analysis_options.yaml 明确排除 .cindy-worktrees/**。独立工作区和主仓均用 Flutter 3.50.0、Dart 3.14.0、Xcode.app 运行 flutter analyze && dart run tool/update_contributors.dart --check && flutter test，均无分析问题、8 位贡献者快照有效、1215 项测试通过。独立工作区额外用编译错误探针验证排除范围。未改锁文件和本机默认环境。
 - [>] 2 [BE] 实现离线太阳和真实亮星计算。依赖 1，独立工作区先开发，任务 1 合入后同步复验。范围 lib/core/campus_sky.dart、assets/ 下星表与授权、pubspec.yaml、必要的星表构建工具、test/core/。从 HYG 筛选约 500 颗亮星并保留署名和共享许可。flutter test test/core/campus_sky_test.dart 验证宝山 31.315921°N、121.388024°E 的冬夏、时区、昼夜阈值、已知恒星位置和投影，离线可用。
 - [ ] 3 [FE] 轻染首页及真实星点。依赖 1、2 及文案。范围 lib/app/app_shell.dart、lib/features/home/、lib/shared/theme/campus_sky_background.dart。AppShell 接收可空 CampusSky? sky，空值维持现状。首页只用传入快照，不另起时钟，日期、问候随上海时段变化且不受旧静态缓存影响。保留账户入口、首页自定义、演示提示及其他页面。手机顶部约 138–162 逻辑像素柔和消隐，无太阳光斑，平板顶部导航和紧凑双栏。夜间稀疏恒星渐显，避免遮字。flutter analyze、flutter test test/app 通过，双尺寸实渲验收在任务 5。
 - [ ] 4 [FE] 接入实际应用主题和前后台刷新。依赖 3 及文案。范围 lib/app/shuyo_app.dart、lib/main.dart、lib/shared/theme/shuyo_theme.dart、lib/features/settings/client_settings_page.dart。ShuYoApp 单处采时，允许测试注入同一时刻，按分钟更新、后台停、恢复首帧重算。主题与 AppShell 共用同一 CampusSky，退出模式传 null，保留手动与系统选择。flutter analyze 和 flutter test test/features/settings 通过，任务 5 用集成测试验收切换与重启。
