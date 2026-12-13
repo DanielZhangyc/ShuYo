@@ -7,6 +7,8 @@ import 'package:shuyo/app/app_shell.dart';
 import 'package:shuyo/app/shuyo_app.dart';
 import 'package:shuyo/core/campus_sky.dart';
 import 'package:shuyo/data/demo/demo_data_bundle.dart';
+import 'package:shuyo/data/repositories/academic_schedule_repository.dart';
+import 'package:shuyo/data/services/academic_account_store.dart';
 import 'package:shuyo/data/services/app_data_migration_service.dart';
 import 'package:shuyo/data/services/client_settings_service.dart';
 import 'package:shuyo/data/services/session_cookie_jar.dart';
@@ -75,6 +77,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetPadding);
+    final schedule = (await tester.runAsync(DemoDataBundle.load))!.schedule;
+    await AcademicAccountStore().saveStudentId(schedule.term.studentId);
+    final repository = AcademicScheduleRepository();
+    await repository.saveCachedSchedule(schedule);
+    await repository.setFirstWeekStart(DateTime(2026, 8, 31));
     var instant = DateTime.utc(2026, 3, 20, 10, 20, 10);
     var reads = 0;
     DateTime now() {
@@ -195,6 +202,28 @@ void main() {
     expect(tester.widget<HomeDashboardPage>(_home).campusTime, isNull);
     expect(tester.element(_home).shuyoColors.background,
         ShuYoThemes.byId('paper_light').colors.background);
+    instant = DateTime.utc(2026, 9, 1, 16, 30);
+    await select('随日光');
+    expect(find.text('9 月 2 日　星期三'), findsOneWidget);
+    expect(tester.widget<HomeDashboardPage>(_home).todayCourseContent,
+        '10:00 · 大学生心理健康 AJ103');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    instant = DateTime.utc(2026, 9, 2, 2, 30);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('正在上课 · 大学生心理健康 AJ103'), findsOneWidget);
+    instant = DateTime.utc(2026, 9, 3, 15, 59, 30);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('9 月 3 日　星期四'), findsOneWidget);
+    expect(find.text('今日暂无课程'), findsOneWidget);
+    instant = DateTime.utc(2026, 9, 3, 16);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+    expect(find.text('9 月 4 日　星期五'), findsOneWidget);
+    expect(find.text('08:00 · 数字逻辑 BJ303'), findsOneWidget);
+    await select('纸白');
+    expect(find.text((await repository.homeSummary()).text), findsOneWidget);
     await select('随日光');
     await tap(find.byKey(const ValueKey('home-login-entry')));
     expect(find.text('账号管理'), findsOneWidget);

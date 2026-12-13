@@ -364,7 +364,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       onCampusChanged: _savePreferredCampus,
     );
     _syncOnboardingAccountStatus();
-    unawaited(_refreshScheduleSummaryQuietly());
+    _updateScheduleSummaryClock();
     unawaited(_loadAnnouncementSummaryFromCache());
     if (!widget.isDemo && (Platform.isAndroid || Platform.isIOS)) {
       _widgetClickSubscription = HomeWidget.widgetClicked.listen((uri) {
@@ -381,10 +381,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       }
       unawaited(_scheduleNotificationService.syncScheduleReminders());
       unawaited(_initializeCampusCardBalance());
-      _scheduleSummaryTimer = Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => unawaited(_refreshScheduleSummaryQuietly()),
-      );
       _announcementSummaryTimer = Timer.periodic(
         AnnouncementRepository.defaultAutoRefreshInterval,
         (_) => unawaited(_refreshAnnouncementSummaryQuietly()),
@@ -420,6 +416,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _nickname = null;
       _scheduleSummaryText = '正在读取课表…';
     }
+    if (!widget.isDemo && widget.sky != oldWidget.sky) {
+      _updateScheduleSummaryClock();
+    }
     if (widget.academicLoginSignal != oldWidget.academicLoginSignal) {
       if (_isGraduate) {
         unawaited(_finishGraduateLogin());
@@ -443,7 +442,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         unawaited(_resumeScheduleDiscovery());
       }
       unawaited(_clientBackendRepository.reportPresence());
-      unawaited(_refreshScheduleSummaryQuietly());
+      if (widget.sky == null) unawaited(_refreshScheduleSummaryQuietly());
       unawaited(_scheduleNotificationService.syncScheduleReminders());
     }
     unawaited(_refreshAnnouncementSummaryQuietly());
@@ -1116,13 +1115,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ),
       );
       if (refreshed == null || !_currentCampusAccount(revision)) return false;
-      final summary = await _scheduleRepository.homeSummary();
+      final now = _scheduleSummaryNow;
+      final summary = await _scheduleRepository.homeSummary(now: now);
       if (!_currentCampusAccount(revision)) return false;
       unawaited(_scheduleWidgetService.syncFromCache());
       await _scheduleNotificationService.syncScheduleReminders();
       if (_currentCampusAccount(revision)) {
         setState(() {
-          _scheduleSummaryText = summary.text;
+          if (now == _scheduleSummaryNow) _scheduleSummaryText = summary.text;
           _scheduleDataRevision++;
           _resetViewedSchedule();
         });
@@ -1195,6 +1195,24 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
+  DateTime? get _scheduleSummaryNow {
+    final time = widget.sky?.campusTime;
+    if (time == null || widget.isDemo) return null;
+    // Section boundaries use local DateTimes, so match their calendar fields.
+    return DateTime(time.year, time.month, time.day, time.hour, time.minute);
+  }
+
+  void _updateScheduleSummaryClock() {
+    _scheduleSummaryTimer?.cancel();
+    if (!widget.isDemo && widget.sky == null) {
+      _scheduleSummaryTimer = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => unawaited(_refreshScheduleSummaryQuietly()),
+      );
+    }
+    unawaited(_refreshScheduleSummaryQuietly());
+  }
+
   Future<void> _refreshScheduleSummaryQuietly() async {
     if (_changingCampusAccount ||
         _loadingScheduleSummary ||
@@ -1202,19 +1220,25 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return;
     }
     final revision = _campusAccountRevision;
+    final now = _scheduleSummaryNow;
+    bool isCurrent() =>
+        _currentCampusAccount(revision) && now == _scheduleSummaryNow;
     _loadingScheduleSummary = true;
     try {
-      final summary = await _scheduleRepository.homeSummary();
-      if (!_currentCampusAccount(revision)) return;
+      final summary = await _scheduleRepository.homeSummary(now: now);
+      if (!isCurrent()) return;
       if (!widget.isDemo) unawaited(_scheduleWidgetService.syncFromCache());
-      if (mounted) setState(() => _scheduleSummaryText = summary.text);
+      setState(() => _scheduleSummaryText = summary.text);
     } on Object {
-      if (_currentCampusAccount(revision)) {
+      if (isCurrent()) {
         setState(() =>
             _scheduleSummaryText = _isGraduate ? '点击同步研究生课表' : '点击同步教务课表');
       }
     } finally {
       _loadingScheduleSummary = false;
+      if (mounted && now != _scheduleSummaryNow) {
+        unawaited(_refreshScheduleSummaryQuietly());
+      }
     }
   }
 
