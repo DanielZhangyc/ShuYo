@@ -1820,16 +1820,13 @@ class _ThemeSettingsPageState extends State<_ThemeSettingsPage> {
     }
     setState(() {
       _followSystemTheme = enabled;
+      _selectedThemeId = ShuYoThemes.systemThemeIdFor(
+        MediaQuery.platformBrightnessOf(context),
+      );
       _savingFollowSystemTheme = true;
     });
     try {
       await widget.onFollowSystemThemeChanged(enabled);
-      if (mounted && enabled) {
-        final brightness = MediaQuery.platformBrightnessOf(context);
-        setState(() {
-          _selectedThemeId = ShuYoThemes.systemThemeIdFor(brightness);
-        });
-      }
     } on Object catch (error) {
       if (!mounted) {
         return;
