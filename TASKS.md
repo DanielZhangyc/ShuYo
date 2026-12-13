@@ -11,9 +11,9 @@
 
 ## 任务
 
-- [ ] 1 [BE] 让相同的验证命令在主仓及独立工作区各自运行，明确排除 .cindy-worktrees/。无依赖。范围 analysis_options.yaml、必要的 tool/verify.dart、AGENTS.md 的 Gate 行及本机未跟踪的验证环境。以两个工作区均跑通 analyze、贡献者核验、全量测试为准，记录选用的 SDK 和命令。已有门禁能通过的部分不重写。
+- [>] 1 [BE] 让相同的验证命令在主仓及独立工作区各自运行，明确排除 .cindy-worktrees/。无依赖。范围 analysis_options.yaml、必要的 tool/verify.dart、AGENTS.md 的 Gate 行及本机未跟踪的验证环境。以两个工作区均跑通 analyze、贡献者核验、全量测试为准，记录选用的 SDK 和命令。已有门禁能通过的部分不重写。
 - [ ] 2 [BE] 实现离线太阳和真实亮星计算。依赖 1。范围 lib/core/campus_sky.dart、assets/ 下星表与授权、pubspec.yaml、必要的星表构建工具、test/core/。从 HYG 筛选约 500 颗亮星并保留署名和共享许可。flutter test test/core/campus_sky_test.dart 验证宝山 31.315921°N、121.388024°E 的冬夏、时区、昼夜阈值、已知恒星位置和投影，离线可用。
-- [ ] 3 [FE] 接入实际应用主题和前后台刷新。依赖 1、2 及文案。范围 lib/app/shuyo_app.dart、lib/main.dart、lib/shared/theme/shuyo_theme.dart、lib/features/settings/client_settings_page.dart。随日光模式按分钟更新，后台停、恢复重算，保留手动与系统选择。向 AppShell 传入选中的 ID，首页自行按相同契约刷新，不引入跨任务未定义参数。flutter analyze 加实测设置切换、重启持久化、退出模式后不再自动改变。
-- [ ] 4 [FE] 轻染首页及真实星点。依赖 1、2 及文案。范围 lib/app/app_shell.dart、lib/features/home/、lib/shared/theme/campus_sky_background.dart。仅在选中 campus_daylight 时渲染，保留账户入口、首页自定义及其他页面。手机顶部约 138–162 逻辑像素柔和消隐，无太阳光斑；平板顶部导航和紧凑双栏。夜间稀疏恒星渐显，避免遮字。flutter analyze 并核对两种尺寸昼夜实渲图，记录尺寸及产物路径。
-- [ ] 5 [BE] 验证完整客户端行为。依赖 3、4。范围 test/app/、test/features/、test/shared/。flutter test 覆盖主题选择和恢复、自动昼夜切换、应用暂停恢复、星点昼隐夜现、手机与平板原有交互、其他主题不受影响。用真实组件和星表，检查无溢出。
-- [ ] 6 [HARD] 录制成片。依赖 3、4。仅限本地 marketing/ 下的录制产物及工作区内临时工具，不提交视频或改生产代码。用实际 Flutter 组件与内置示例数据渲染，手机左、平板右，同步日出至深夜，约 20–30 秒，1080p H.264。用 ffmpeg 或等价工具解码核对时长、帧数、无音轨，并检查昼夜抽帧、中文字体、无附加文案及控件遮挡。交回可复制的绝对路径及命令。
+- [ ] 3 [FE] 轻染首页及真实星点。依赖 1、2 及文案。范围 lib/app/app_shell.dart、lib/features/home/、lib/shared/theme/campus_sky_background.dart。AppShell 接收可空 CampusSky? sky，空值维持现状。首页只用传入快照，不另起时钟，日期、问候随上海时段变化且不受旧静态缓存影响。保留账户入口、首页自定义、演示提示及其他页面。手机顶部约 138–162 逻辑像素柔和消隐，无太阳光斑，平板顶部导航和紧凑双栏。夜间稀疏恒星渐显，避免遮字。flutter analyze、flutter test test/app 通过，双尺寸实渲验收在任务 5。
+- [ ] 4 [FE] 接入实际应用主题和前后台刷新。依赖 3 及文案。范围 lib/app/shuyo_app.dart、lib/main.dart、lib/shared/theme/shuyo_theme.dart、lib/features/settings/client_settings_page.dart。ShuYoApp 单处采时，允许测试注入同一时刻，按分钟更新、后台停、恢复首帧重算。主题与 AppShell 共用同一 CampusSky，退出模式传 null，保留手动与系统选择。flutter analyze 和 flutter test test/features/settings 通过，任务 5 用集成测试验收切换与重启。
+- [ ] 5 [BE] 验证完整客户端行为。依赖 4。范围 test/app/、test/features/、test/shared/。flutter test test/app/daylight_test.dart 覆盖选择、重启持久化、−4° 两侧及恢复首帧主题与首页同步、分时问候、退出自动模式、星点昼隐夜现、手机与平板原有交互及其他主题。使用真实组件和星表，报告双尺寸昼夜实际渲染命令、截图路径和溢出检查，再跑全量门禁。
+- [ ] 6 [HARD] 录制成片。依赖 4。仅限本地 marketing/ 下的录制产物及工作区内临时工具，不提交视频或改生产代码。仅录制工具把内置示例数据传给普通 Flutter 首页，不走显示提示条的演示模式。手机左、平板右，共用一个可控时间，同步日出至深夜，约 20–30 秒，1080p H.264。用 ffmpeg -i 文件 -f null - 核对时长、帧数、无音轨，并检查昼夜抽帧、中文字体、无附加文案及控件遮挡。交回绝对路径及命令。Lead 在回收工作区前复制到主仓 marketing/ShuYo-Daylight.mp4，复核解码和 git check-ignore、git ls-files，确保未入 Git。
