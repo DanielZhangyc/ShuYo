@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/classroom_url_resolver.dart';
 import '../core/app_tab.dart';
+import '../core/campus_sky.dart';
 import '../core/campus_system.dart';
 import '../core/client_app_info.dart';
 import '../core/client_update_policy.dart';
@@ -69,6 +70,7 @@ import '../features/settings/client_settings_page.dart';
 import '../shared/layout/adaptive_layout.dart';
 import '../shared/layout/adaptive_navigation.dart';
 import '../shared/navigation/shuyo_route.dart';
+import '../shared/theme/campus_sky_background.dart';
 import '../shared/theme/custom_background.dart';
 import '../shared/theme/shuyo_theme.dart';
 import '../shared/widgets/app_header.dart';
@@ -86,6 +88,7 @@ class AppShell extends StatefulWidget {
     required this.onThemeChanged,
     required this.onFollowSystemThemeChanged,
     this.customBackground,
+    this.sky,
     this.onCustomBackgroundChanged,
     required this.academicLoginSignal,
     this.campusSystem = CampusSystem.undergraduate,
@@ -121,6 +124,7 @@ class AppShell extends StatefulWidget {
   final Future<void> Function(String) onThemeChanged;
   final Future<void> Function(bool) onFollowSystemThemeChanged;
   final CustomBackground? customBackground;
+  final CampusSky? sky;
   final Future<void> Function(CustomBackground)? onCustomBackgroundChanged;
   final int academicLoginSignal;
   final CampusSystem campusSystem;
@@ -519,12 +523,24 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             if (!didPop) _handleRootPop();
           },
           child: Scaffold(
-            body: SafeArea(
-              bottom: !regular,
-              child: KeyedSubtree(
-                key: const ValueKey('app-tab-content'),
-                child: content,
-              ),
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_tab == AppTab.home && widget.sky != null)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: CampusSkyBackground(sky: widget.sky!),
+                  ),
+                SafeArea(
+                  bottom: !regular,
+                  child: KeyedSubtree(
+                    key: const ValueKey('app-tab-content'),
+                    child: content,
+                  ),
+                ),
+              ],
             ),
             bottomNavigationBar: regular ? null : _buildBottomNavigation(),
           ),
@@ -672,6 +688,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }) {
     final syncingSchedule = !_isGraduate && _syncingAcademicSchedule;
     return HomeDashboardPage(
+      campusTime: isEditingLayout ? null : widget.sky?.campusTime,
       layout: layout,
       hasAcademicAccount: _hasAcademicSession,
       academicSessionExpired: _academicSessionExpired,
