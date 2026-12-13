@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:home_widget/home_widget.dart';
@@ -5,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/client_app_info.dart';
 import '../core/app_tab.dart';
+import '../core/campus_sky.dart';
 import '../core/campus_system.dart';
 import '../core/classroom_url_resolver.dart';
 import '../core/otp_url_resolver.dart';
@@ -34,11 +36,13 @@ class ShuYoApp extends StatefulWidget {
     this.initialThemeId,
     this.initialFollowSystemTheme = false,
     this.initialCustomBackground,
+    this.now = DateTime.now,
   });
 
   final String? initialThemeId;
   final bool initialFollowSystemTheme;
   final CustomBackground? initialCustomBackground;
+  final DateTime Function() now;
 
   @override
   State<ShuYoApp> createState() => _ShuYoAppState();
@@ -54,6 +58,8 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
   String _manualThemeId = ShuYoThemes.defaultId;
   CustomBackground? _customBackground;
   bool _followSystemTheme = false;
+  final _sky = ValueNotifier<CampusSky?>(null);
+  Timer? _skyTimer;
   bool _demoMode = false;
   DemoDataBundle? _demoData;
   AppTab _demoStartupTab = AppTab.home;
@@ -68,11 +74,7 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _customBackground = widget.initialCustomBackground;
-    _manualThemeId = widget.initialThemeId == ShuYoThemes.customBackgroundId &&
-            _customBackground != null
-        ? ShuYoThemes.customBackgroundId
-        : ShuYoThemes.byId(widget.initialThemeId).id;
-    _followSystemTheme = widget.initialFollowSystemTheme;
+    _applyTheme(widget.initialThemeId, widget.initialFollowSystemTheme);
     WidgetsBinding.instance.addObserver(this);
     _initialScheduleWidgetLaunch = _loadInitialScheduleWidgetLaunch();
     _startupFuture = _loadStartup();
@@ -82,10 +84,56 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _skyTimer?.cancel();
+    _sky.dispose();
     _studentIdentityService.dispose();
     _onboardingController.dispose();
     _demoOnboardingController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_sky.value == null) return;
+    if (state == AppLifecycleState.resumed) {
+      _refreshSky();
+    } else {
+      _skyTimer?.cancel();
+    }
+  }
+
+  void _applyTheme(String? id, bool followSystem) {
+    _manualThemeId =
+        id == ShuYoThemes.customBackgroundId && _customBackground != null
+            ? ShuYoThemes.customBackgroundId
+            : ShuYoThemes.byId(id).id;
+    _followSystemTheme = followSystem;
+    if (!followSystem && _manualThemeId == ShuYoThemes.daylightId) {
+      if (_sky.value == null) _refreshSky();
+    } else {
+      _skyTimer?.cancel();
+      _sky.value = null;
+    }
+  }
+
+  void _refreshSky() {
+    _skyTimer?.cancel();
+    final previous = _sky.value;
+    final instant = widget.now();
+    final sky = CampusSky.at(instant);
+    _sky.value = sky;
+    if (previous != null && previous.isNight != sky.isNight) {
+      setState(() {});
+    }
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
+      final elapsed =
+          instant.millisecondsSinceEpoch % Duration.millisecondsPerMinute;
+      _skyTimer = Timer(
+        Duration(milliseconds: Duration.millisecondsPerMinute - elapsed),
+        _refreshSky,
+      );
+    }
   }
 
   @override
@@ -111,6 +159,8 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
       supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: theme.themeData(),
+      themeAnimationDuration:
+          _sky.value == null ? kThemeAnimationDuration : Duration.zero,
       builder: (context, child) {
         final background = theme.id == ShuYoThemes.customBackgroundId
             ? _customBackground
@@ -158,42 +208,48 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
             onDemoLogin: _activateDemoMode,
             controller: controller,
             studentIdentityService: demo ? null : _studentIdentityService,
-            child: AppShell(
-              key: ValueKey('app-shell-${demo ? 'demo' : 'normal'}'),
-              initialWebVpnEnabled: demo ? false : data.webVpnEnabled,
-              initialWebVpnPendingRecovery:
-                  demo ? false : data.webVpnPendingRecovery,
-              initialWebVpnSessionReady: demo ? false : data.webVpnSessionReady,
-              selectedThemeId: theme.id,
-              followSystemTheme: _followSystemTheme,
-              customBackground: _customBackground,
-              onThemeChanged: _changeTheme,
-              onFollowSystemThemeChanged: _changeFollowSystemTheme,
-              onCustomBackgroundChanged: _changeCustomBackground,
-              academicLoginSignal: _academicLoginSignal,
-              campusSystem: campusSystem,
-              initialHasAcademicSession: demo || data.hasAcademicSession,
-              initialAcademicSessionExpired:
-                  !demo && data.academicSessionExpired,
-              initialAcademicStudentId:
-                  demoTerm?.studentId ?? data.academicStudentId,
-              initialNickname: demoTerm?.studentName ?? data.nickname,
-              initialPreferredCampus:
-                  demo ? ClassroomCampus.defaultName : data.preferredCampus,
-              initialStartupTab: demo ? _demoStartupTab : data.startupTab,
-              initialOpenSchedule: !demo &&
-                  data.openScheduleFromWidget &&
-                  data.onboardingCompleted,
-              initialScheduleState: demo ? null : data.initialScheduleState,
-              initialScheduleDisplayState:
-                  demo ? null : data.initialScheduleDisplayState,
-              initialScheduleLoadError:
-                  demo ? null : data.initialScheduleLoadError,
-              isDemo: demo,
-              demoData: _demoData,
-              onboardingController: controller,
-              studentIdentityService: demo ? null : _studentIdentityService,
-              onExitDemo: demo ? _exitDemoMode : null,
+            child: ValueListenableBuilder<CampusSky?>(
+              valueListenable: _sky,
+              builder: (context, sky, _) => AppShell(
+                sky: sky,
+                key: ValueKey('app-shell-${demo ? 'demo' : 'normal'}'),
+                initialWebVpnEnabled: demo ? false : data.webVpnEnabled,
+                initialWebVpnPendingRecovery:
+                    demo ? false : data.webVpnPendingRecovery,
+                initialWebVpnSessionReady:
+                    demo ? false : data.webVpnSessionReady,
+                selectedThemeId:
+                    sky == null ? theme.id : ShuYoThemes.daylightId,
+                followSystemTheme: _followSystemTheme,
+                customBackground: _customBackground,
+                onThemeChanged: _changeTheme,
+                onFollowSystemThemeChanged: _changeFollowSystemTheme,
+                onCustomBackgroundChanged: _changeCustomBackground,
+                academicLoginSignal: _academicLoginSignal,
+                campusSystem: campusSystem,
+                initialHasAcademicSession: demo || data.hasAcademicSession,
+                initialAcademicSessionExpired:
+                    !demo && data.academicSessionExpired,
+                initialAcademicStudentId:
+                    demoTerm?.studentId ?? data.academicStudentId,
+                initialNickname: demoTerm?.studentName ?? data.nickname,
+                initialPreferredCampus:
+                    demo ? ClassroomCampus.defaultName : data.preferredCampus,
+                initialStartupTab: demo ? _demoStartupTab : data.startupTab,
+                initialOpenSchedule: !demo &&
+                    data.openScheduleFromWidget &&
+                    data.onboardingCompleted,
+                initialScheduleState: demo ? null : data.initialScheduleState,
+                initialScheduleDisplayState:
+                    demo ? null : data.initialScheduleDisplayState,
+                initialScheduleLoadError:
+                    demo ? null : data.initialScheduleLoadError,
+                isDemo: demo,
+                demoData: _demoData,
+                onboardingController: controller,
+                studentIdentityService: demo ? null : _studentIdentityService,
+                onExitDemo: demo ? _exitDemoMode : null,
+              ),
             ),
           );
         },
@@ -202,6 +258,11 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
   }
 
   ShuYoThemeSpec get _effectiveTheme {
+    final sky = _sky.value;
+    if (sky != null) {
+      return ShuYoThemes.byId(
+          sky.isNight ? ShuYoThemes.systemDarkId : ShuYoThemes.systemLightId);
+    }
     final themeId = _followSystemTheme
         ? ShuYoThemes.systemThemeIdFor(_systemBrightness)
         : _manualThemeId;
@@ -374,11 +435,7 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
     }
     setState(() {
       _customBackground = customBackground;
-      _manualThemeId =
-          themeId == ShuYoThemes.customBackgroundId && customBackground != null
-              ? ShuYoThemes.customBackgroundId
-              : ShuYoThemes.byId(themeId).id;
-      _followSystemTheme = followSystemTheme;
+      _applyTheme(themeId, followSystemTheme);
     });
   }
 
@@ -390,10 +447,7 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
     await _settingsService.saveThemeId(selectedId);
     await _settingsService.saveFollowSystemTheme(false);
     if (mounted) {
-      setState(() {
-        _manualThemeId = selectedId;
-        _followSystemTheme = false;
-      });
+      setState(() => _applyTheme(selectedId, false));
     }
   }
 
@@ -404,8 +458,7 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
     if (mounted) {
       setState(() {
         _customBackground = settings;
-        _manualThemeId = ShuYoThemes.customBackgroundId;
-        _followSystemTheme = false;
+        _applyTheme(ShuYoThemes.customBackgroundId, false);
       });
     }
   }
@@ -414,7 +467,7 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
     if (enabled) {
       await _settingsService.saveFollowSystemTheme(true);
       if (mounted) {
-        setState(() => _followSystemTheme = true);
+        setState(() => _applyTheme(_manualThemeId, true));
       }
       return;
     }
@@ -423,10 +476,7 @@ class _ShuYoAppState extends State<ShuYoApp> with WidgetsBindingObserver {
     await _settingsService.saveThemeId(currentThemeId);
     await _settingsService.saveFollowSystemTheme(false);
     if (mounted) {
-      setState(() {
-        _manualThemeId = currentThemeId;
-        _followSystemTheme = false;
-      });
+      setState(() => _applyTheme(currentThemeId, false));
     }
   }
 }

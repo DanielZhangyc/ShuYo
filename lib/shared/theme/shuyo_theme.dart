@@ -13,11 +13,13 @@ class ShuYoThemeSpec {
   final String name;
   final ShuYoColors colors;
 
-  List<Color> get previewColors => [
-        colors.background,
-        colors.textPrimary,
-        colors.accent,
-      ];
+  List<Color> get previewColors => id == ShuYoThemes.daylightId
+      ? const [Color(0xffa9cbe9), Color(0xfff1b6a6), Color(0xff18294c)]
+      : [
+          colors.background,
+          colors.textPrimary,
+          colors.accent,
+        ];
 
   ThemeData themeData() {
     final transparentBackground = id == ShuYoThemes.customBackgroundId;
@@ -372,6 +374,7 @@ class ShuYoThemes {
   const ShuYoThemes._();
 
   static const defaultId = 'blue_light';
+  static const daylightId = 'campus_daylight';
   static const customBackgroundId = 'custom_background';
   static const systemDarkId = 'default_dark';
   static const systemLightId = defaultId;
@@ -397,7 +400,16 @@ class ShuYoThemes {
     Color(0xFFCA8C83),
   ];
 
-  static const all = <ShuYoThemeSpec>[
+  static final all = List<ShuYoThemeSpec>.unmodifiable([
+    ShuYoThemeSpec(
+      id: daylightId,
+      name: '随日光',
+      colors: _manual.firstWhere((theme) => theme.id == systemLightId).colors,
+    ),
+    ..._manual,
+  ]);
+
+  static const _manual = <ShuYoThemeSpec>[
     ShuYoThemeSpec(
       id: systemDarkId,
       name: '深色',
