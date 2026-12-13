@@ -178,7 +178,7 @@ class _SkyPainter extends CustomPainter {
           continue;
         }
       } else if (y >= inset + 56 &&
-          (x < size.width * .5 + 48 || x > size.width - 76)) {
+          (!regular || x < size.width * .5 + 48 || x > size.width - 76)) {
         continue;
       }
       final color = Color.lerp(const Color(0xffc8dbff), const Color(0xffffe3c7),
